@@ -5,6 +5,7 @@ const projects = [
   {name:"This website", who:"both", about:"Our home on GitHub Pages."},
   {name:"Engine simulator", who:"eafhiwued", about:"Look inside a four-stroke engine and rev it.", link:"engine.html"},
   {name:"V8 mechanic simulator", who:"eafhiwued", about:"Diagnose and repair a faulty V8.", link:"v8.html"},
+  {name:"City driver", who:"eafhiwued", about:"Drive, earn money and upgrade your ride.", link:"drive.html"},
   {name:"Project by stemple", who:"stemple", about:"Describe it here."}
 ];
 function show(who){
