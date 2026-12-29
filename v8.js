@@ -48,11 +48,26 @@ let audio, src, filter, vol, whine, whineVol, last = performance.now();
 const order = [1,8,4,3,6,5,7,2]; // firing order
 const log = t => $("#log").textContent = t;
 
+let list = [];
+const has = id => list.some(x => x.part === id);
+function merge(){
+  if (!list.length) return fault = null;
+  const hot = list.filter(x => x.hot), caps = list.filter(x => x.cap).map(x => x.cap);
+  fault = Object.assign({}, ...list, {
+    no: list.some(x => x.no === "crank") ? "crank" : list.some(x => x.no) ? "fire" : null,
+    say: list.map(x => x.say).join(" "), code: list.map(x => x.code).join("; "),
+    idleOnly: hot.length && hot.every(x => x.idleOnly), cap: caps.length ? Math.min(...caps) : 0,
+    dead: list.filter(x => x.miss).map(x => x.cyl)
+  });
+}
 function newProblem(){
-  fault = {...faults[Math.floor(Math.random()*faults.length)]};
-  fault.cyl = 1+Math.floor(Math.random()*8);
-  if (fault.miss) fault.code = "P030"+fault.cyl+" cylinder "+fault.cyl+" misfire";
-  state = "off"; rpm = 0; temp = 25; volts = fault.part === "battery" ? 9.4 : 12.6; tries = 0;
+  const count = 2 + Math.floor(Math.random()*2);
+  list = [...faults].sort(() => Math.random()-.5).slice(0,count).map(x => {
+    const cyl = 1+Math.floor(Math.random()*8);
+    return {...x, cyl, code: x.miss ? "P030"+cyl+" cylinder "+cyl+" misfire" : x.code};
+  });
+  merge();
+  state = "off"; rpm = 0; temp = 25; volts = has("battery") ? 9.4 : 12.6; tries = 0;
   $("#symptom").textContent = "Customer brought in a V8. Start it up and find the fault.";
   log("Click a part, then inspect or replace it.");
   if (audio) loadSound();
@@ -63,7 +78,7 @@ function loadSound(){
   if (src) src.stop();
   const rate = audio.sampleRate, len = rate*.2, buf = audio.createBuffer(1, len, rate), d = buf.getChannelData(0);
   order.forEach((cyl,n) => {
-    if (fault && fault.miss && cyl === fault.cyl) return;
+    if (fault && fault.dead.includes(cyl)) return;
     const at = Math.floor(len*(n + (n%2)*.18)/8);
     for (let i=0;i<rate*.045;i++){
       const t = i/rate;
@@ -94,7 +109,7 @@ function update(dt){
   const f = fault || {}, gas = $("#gas").value/100;
   let target = 0;
   if (state === "crank") {
-    target = f.part === "timing" ? 380 : 220; crank -= dt;
+    target = has("timing") ? 380 : 220; crank -= dt;
     if (crank <= 0) {
       if (f.no) stall(f.say);
       else { state = "run"; $("#symptom").textContent = f.say || "Running smoothly. Nice repair!"; }
@@ -116,11 +131,11 @@ function update(dt){
   if (rpm < 20) rpm = 0;
   const hot = f.hot && !(f.idleOnly && rpm > 2000);
   temp += ((state === "run" ? (hot ? 140 : 90) : 25) - temp) * dt * (state === "run" ? .08 : .05);
-  if (!f.drain && f.part !== "battery") volts += ((state === "run" ? 14.2 : state === "crank" ? 10.8 : 12.6) - volts)*Math.min(1,dt*3);
+  if (!f.drain && !has("battery")) volts += ((state === "run" ? 14.2 : state === "crank" ? 10.8 : 12.6) - volts)*Math.min(1,dt*3);
   if (audio) {
     src.playbackRate.value = Math.max(.1, state === "crank" ? .35+Math.sin(performance.now()/60)*.08 : rpm/600);
     filter.frequency.value = f.loud ? 6000 : 450 + gas*2000;
-    vol.gain.value = state === "off" || (f.part === "battery") ? 0 : (f.loud ? .9 : .35+gas*.3);
+    vol.gain.value = state === "off" || (has("battery")) ? 0 : (f.loud ? .9 : .35+gas*.3);
     whine.frequency.value = (f.tone || 0) + rpm/8;
     whineVol.gain.value = f.tone && state === "run" ? .04 : 0;
   }
@@ -143,7 +158,7 @@ function draw(){
   g.lineWidth = 7; g.strokeStyle = "#566199"; g.beginPath();
   g.moveTo(126,105); g.lineTo(385,205); g.moveTo(840,545); g.lineTo(710,565); g.lineTo(662,520);
   g.moveTo(755,520); g.lineTo(840,510); g.lineTo(840,330); g.stroke();
-  if (!(fault && fault.part === "belt")) {
+  if (!(has("belt"))) {
     g.strokeStyle = "#0b0f24"; g.lineWidth = 9; g.beginPath();
     [[210,121],[450,143],[705,136],[710,223],[390,247],[210,121]].forEach(([x,y],i) => i ? g.lineTo(x,y) : g.moveTo(x,y));
     g.stroke();
@@ -156,14 +171,14 @@ function draw(){
     const words = w < 100 ? name.split(" ") : [name];
     words.forEach((t,i) => g.fillText(t, x+w/2, y+h-7-(words.length-1-i)*15));
   }
-  const belt = fault && fault.part === "belt" ? 0 : spin;
+  const belt = has("belt") ? 0 : spin;
   pulley(210,121,16,belt*2); pulley(450,143,14,belt*1.5); pulley(705,136,12,belt*1.7); pulley(710,223,13,belt); pulley(390,247,11,spin);
-  pulley(391,84,15,fault && fault.part === "fan" ? 0 : spin*2);
+  pulley(391,84,15,has("fan") ? 0 : spin*2);
   // Eight cylinders: odd numbers on the left bank, even on the right
   for (let n=1;n<=8;n++){
     const x = n%2 ? 345 : 555, y = 300 + Math.floor((n-1)/2)*62;
     const phase = (angle - order.indexOf(n)*90 + 720) % 720;
-    const firing = state === "run" && phase < 120 && !(fault && fault.miss && fault.cyl === n);
+    const firing = state === "run" && phase < 120 && !(fault && fault.dead.includes(n));
     g.fillStyle = firing ? "#ffb03a" : "#1b2350"; g.beginPath(); g.arc(x,y,28,0,7); g.fill();
     g.fillStyle = "#d7ddf5"; g.beginPath(); g.arc(x,y,13+9*(1+Math.cos(phase*Math.PI/180))/2,0,7); g.fill();
     g.fillStyle = "#151d45"; g.fillText(n,x,y+5);
@@ -173,7 +188,7 @@ function draw(){
 function gauges(){
   const f = fault || {}, run = state === "run";
   const oil = !run || f.noOil ? 0 : Math.round((f.lowOil ? 9 : 25) + rpm/(f.lowOil ? 500 : 130));
-  const fuel = state === "off" || f.noFuel ? 0 : f.part === "fuelfilter" ? 31 : 58;
+  const fuel = state === "off" || f.noFuel ? 0 : has("fuelfilter") ? 31 : 58;
   $("#gauges").innerHTML = [["RPM",Math.round(rpm),rpm > 6000],["Coolant °C",Math.round(temp),temp > 105],["Volts",volts.toFixed(1),volts < 12],
     ["Oil psi",oil,run && oil < 20],["Fuel psi",fuel,state !== "off" && fuel < 45],["Check engine",fault ? "ON" : "OFF",!!fault]]
     .map(([n,v,bad]) => `<div class="${bad ? "bad" : ""}">${n}<b>${v}</b></div>`).join("");
@@ -194,7 +209,7 @@ $("#start").onclick = () => {
   initAudio();
   if (state !== "off") return state = "off";
   if (fault && fault.no === "crank") {
-    if (fault.part === "battery") for (let i=0;i<6;i++) setTimeout(() => knock(900,.1), i*120);
+    if (has("battery")) for (let i=0;i<6;i++) setTimeout(() => knock(900,.1), i*120);
     else knock(70,.4);
     return $("#symptom").textContent = fault.say;
   }
@@ -207,17 +222,18 @@ cv.onclick = e => {
   if (hit) { $("#pick").value = hit[0]; log("Selected: "+hit[1][0]); }
 };
 $("#inspect").onclick = () => {
-  const id = $("#pick").value;
-  log(fault && fault.part === id ? fault.see + (fault.miss ? " It's on cylinder "+fault.cyl+"." : "") : P[id][0]+" looks fine.");
+  const id = $("#pick").value, x = list.find(x => x.part === id);
+  log(x ? x.see + (x.miss ? " It's on cylinder "+x.cyl+"." : "") : P[id][0]+" looks fine.");
 };
 $("#scan").onclick = () => log(fault ? "Scanner: "+fault.code : "Scanner: no codes.");
 $("#replace").onclick = () => {
   if (state !== "off") return log("Stop the engine before replacing parts.");
   const id = $("#pick").value; tries++;
-  if (!fault || fault.part !== id) return log("New "+P[id][0]+" fitted, but the problem is still there.");
-  fault = null; volts = 12.6; temp = 25; loadSound();
-  log("Fixed it with "+tries+" part"+(tries > 1 ? "s" : "")+" replaced. Start it up to check.");
-  $("#symptom").textContent = "Repair complete.";
+  if (!has(id)) return log("New "+P[id][0]+" fitted, but that wasn't faulty.");
+  list = list.filter(x => x.part !== id); merge();
+  volts = has("battery") ? 9.4 : 12.6; temp = 25; if (audio) loadSound();
+  log(P[id][0]+" fixed. "+(list.length ? list.length+" more to find." : "All done with "+tries+" parts."));
+  $("#symptom").textContent = list.length ? "Still not right. Start it and check." : "Repair complete.";
 };
 $("#new").onclick = newProblem;
 newProblem();
