@@ -16,16 +16,9 @@
   <div class="dash">
     <button id="start" class="ignition">Start engine</button>
     <div class="gauge"><span id="rpm">0</span> RPM<br>Throttle <b id="pct">0%</b></div>
-    <div class="pedal-control">
-      <label for="pedal">Throttle</label>
-      <div id="pedal" role="button" tabindex="0" aria-label="Throttle pedal, hold to rev"><span></span></div>
-    </div>
-    <div class="pedal-control">
-      <label for="clutch">Clutch</label>
-      <div id="clutch" role="button" tabindex="0" aria-label="Clutch pedal, hold to disengage"><span></span></div>
-    </div>
+    <div id="pedal" role="button" tabindex="0" aria-label="Throttle pedal, hold to rev"><span></span></div>
   </div>
-  <p class="hint">Use W to accelerate and S to brake. Hold the clutch pedal or C to shift; Space still revs the engine.</p>
+  <p class="hint">Start the engine, then hold the pedal (lower is harder) or the space bar.</p>
   <div id="bench" hidden><p id="note" aria-live="polite"></p><div></div></div>
   <div class="sim">
     <canvas id="engine" width="420" height="560" aria-label="Cutaway of a four-stroke engine"></canvas>
