@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V8 mechanic simulator | eafystemple</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="v8.css">
+</head>
+<body>
+<div class="shop">
+  <header><a href="index.html">Back to eafystemple</a><strong>V8 mechanic simulator</strong><button id="new">New problem</button></header>
+  <main>
+    <canvas id="v8" width="900" height="640" aria-label="V8 engine, click a part to select it"></canvas>
+    <aside>
+      <div id="gauges"></div>
+      <div class="drive">
+        <button id="start">Start engine</button>
+        <label>Throttle <b id="pct">0%</b><input id="gas" type="range" min="0" max="100" value="0"></label>
+      </div>
+      <p id="symptom" aria-live="polite"></p>
+      <div class="bay">
+        <select id="pick" aria-label="Part"></select>
+        <button id="inspect">Inspect</button><button id="replace">Replace</button><button id="scan">Scan codes</button>
+      </div>
+      <p id="log" aria-live="polite"></p>
+    </aside>
+  </main>
+</div>
+<script src="v8.js"></script>
+</body>
+</html>
