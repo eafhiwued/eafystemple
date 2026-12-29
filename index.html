@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eafystemple</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="wrap">
+<header>
+  <nav aria-label="Main"><a href="#makers">Makers</a><a href="#projects">Projects</a></nav>
+  <div><button id="snowBtn">Snow</button> <button id="theme">Light mode</button></div>
+</header>
+<main>
+  <section class="hero">
+    <h1 aria-label="eafystemple"></h1>
+    <p>A website by eafhiwued and stemple. Brush the snow off with your mouse or finger.</p>
+    <form class="shelf" data-snow>
+      <input id="msg" placeholder="Type something, then drop it" aria-label="Your message">
+      <button>Drop snow</button>
+    </form>
+    <p id="echo" aria-live="polite">&nbsp;</p>
+  </section>
+  <section id="makers" class="makers">
+    <article class="card" data-snow style="--c:var(--one)"><h2>eafhiwued</h2><p>Write a few lines about eafhiwued here.</p></article>
+    <article class="card" data-snow style="--c:var(--two)"><h2>stemple</h2><p>Write a few lines about stemple here.</p></article>
+  </section>
+  <section id="projects">
+    <h2>Projects</h2>
+    <div class="filters">
+      <button data-who="all">Everyone</button><button data-who="eafhiwued">eafhiwued</button><button data-who="stemple">stemple</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+</main>
+<footer>&copy; <span id="year"></span> eafystemple</footer>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
