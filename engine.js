@@ -8,6 +8,8 @@ const parts = {
   rod: {name:"Connecting rod", area:[190,282,40,130]}
 };
 let broken = new Set(), timer = 15 + Math.random()*25;
+const ratios = {1:3.6, 2:2.2, 3:1.5, 4:1.1, 5:.85, R:3.5};
+let gear = "N", speed = 0, shifting = 0, turn = 0;
 let press = 0, throttle = 0, angle = 0, rpm = 0, running = false, paused = false, slow = true, muted = false, last = performance.now();
 let audio, source, filter, volume;
 
@@ -114,6 +116,14 @@ function frame(now){
   const target = running ? 800 + throttle*6200 : 0;
   rpm += (target-rpm) * Math.min(1, dt*(target > rpm ? 3 : 1.6));
   if (!running && rpm < 30) rpm = 0;
+  shifting = Math.max(0, shifting-dt);
+  const ratio = gear === "N" ? 0 : ratios[gear];
+  if (running && ratio && !shifting) { // in gear, road speed sets the revs
+    speed = Math.max(0, speed + (throttle*ratio*14 - speed*speed*.0004 - (1-throttle)*3)*dt);
+    speed = Math.min(speed, 7000/(ratio*40));
+    rpm = Math.max(800, speed*ratio*40);
+  } else speed = Math.max(0, speed - dt*4);
+  drawGearbox(dt);
   // Speed on screen is capped so the piston never skips or looks like it runs backwards
   const revs = Math.min(1, rpm/800) * (1 + 3*Math.max(0, rpm-800)/6200); // 1 to 4
   if (running && !paused && (timer -= dt) <= 0) breakDown();
@@ -125,6 +135,7 @@ function frame(now){
   }
   $("#rpm").textContent = Math.round(rpm);
   $("#pct").textContent = Math.round(throttle*100)+"%";
+  $("#speed").textContent = Math.round(speed);
   draw(throttle);
   requestAnimationFrame(frame);
 }
@@ -207,3 +218,36 @@ function addPart(id){
   };
   $("#bench div").append(el);
 }
+
+// Transmission
+const gx = $("#gearbox").getContext("2d");
+function drawGearbox(dt){
+  turn += rpm*dt*.03;
+  gx.clearRect(0,0,420,500); gx.font = "15px sans-serif";
+  const bar = (x,y,w,h,color) => { gx.fillStyle = color; gx.fillRect(x,y,w,h); };
+  const text = (t,x,y) => { gx.fillStyle = "#eef2ff"; gx.fillText(t,x,y); };
+  const cog = (x,y,w,color) => {
+    bar(x-w/2,y,w,30,color);
+    for (let i=(turn%12);i<w;i+=12) bar(x-w/2+i,y,3,30,"#2c376f");
+  };
+  bar(144,10,12,470,"#c3ccf0"); bar(284,95,12,350,"#8c9ad0");
+  cog(150,18,190,"#8c9ad0"); text("Flywheel",260,38);
+  bar(85,shifting ? 66 : 52,130,12,"#ff9b6a"); text("Clutch",260,66);
+  text("Input shaft",30,96); text("Countershaft",305,96); text("Output shaft",165,480);
+  ["1","2","3","4","5","R"].forEach((n,i) => {
+    const y = 110+i*56, r = ratios[n], a = 140*r/(1+r), on = gear === n && !shifting;
+    cog(150,y,a*1.6,on ? "#ffc857" : "#d7ddf5"); cog(290,y,(140-a)*1.6,on ? "#ffc857" : "#8c9ad0");
+    text(n === "R" ? "Reverse" : "Gear "+n, 362, y+20);
+    if (on) { bar(122,y+30,56,9,"#5eead4"); bar(40,y+31,82,5,"#5eead4"); text("Shift fork",30,y+50); }
+  });
+}
+["R","N","1","2","3","4","5"].forEach(n => {
+  const b = document.createElement("button");
+  b.textContent = n; b.setAttribute("aria-pressed", n === gear);
+  b.onclick = () => {
+    if (n === "R" && speed > 3) return; // no reverse while rolling
+    gear = n; shifting = .35; b.blur();
+    [...$("#shifter").children].forEach(x => x.setAttribute("aria-pressed", x === b));
+  };
+  $("#shifter").append(b);
+});
