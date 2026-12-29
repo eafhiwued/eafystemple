@@ -10,7 +10,8 @@ const parts = {
 let broken = new Set(), timer = 15 + Math.random()*25;
 const ratios = {1:3.6, 2:2.2, 3:1.5, 4:1.1, 5:.85, R:3.5};
 let gear = "N", speed = 0, shifting = 0, turn = 0;
-let press = 0, throttle = 0, angle = 0, rpm = 0, running = false, paused = false, slow = true, muted = false, last = performance.now();
+let press = 0, pedalPress = 0, clutchPress = 0, clutchPointer = false, clutch = 0, brake = 0;
+let throttle = 0, angle = 0, rpm = 0, running = false, paused = false, slow = true, muted = false, last = performance.now();
 let audio, source, filter, volume;
 
 const strokes = [
@@ -111,18 +112,25 @@ function draw(throttle){
 
 function frame(now){
   const dt = Math.min(.05, (now-last)/1000); last = now;
+  press = Math.max(pedalPress, keys.has("KeyW") || keys.has("Space") ? 1 : 0);
+  clutchPress = clutchPointer || keys.has("KeyC") ? 1 : 0;
+  brake = keys.has("KeyS") ? 1 : 0;
   throttle += (press-throttle) * Math.min(1, dt*9);
   $("#pedal span").style.transform = `rotateX(${-throttle*35}deg)`;
-  const target = running ? 800 + throttle*6200 : 0;
-  rpm += (target-rpm) * Math.min(1, dt*(target > rpm ? 3 : 1.6));
-  if (!running && rpm < 30) rpm = 0;
+  clutch += (clutchPress-clutch) * Math.min(1, dt*12);
+  $("#clutch span").style.transform = `rotateX(${-clutch*35}deg)`;
   shifting = Math.max(0, shifting-dt);
   const ratio = gear === "N" ? 0 : ratios[gear];
-  if (running && ratio && !shifting) { // in gear, road speed sets the revs
-    speed = Math.max(0, speed + (throttle*ratio*14 - speed*speed*.0004 - (1-throttle)*3)*dt);
+  const coupled = running && ratio && !shifting ? 1-clutch : 0;
+  if (coupled) {
+    speed = Math.max(0, speed + (throttle*ratio*14*coupled - speed*speed*.0004 - (1-throttle)*3*coupled - brake*45)*dt);
     speed = Math.min(speed, 7000/(ratio*40));
-    rpm = Math.max(800, speed*ratio*40);
-  } else speed = Math.max(0, speed - dt*4);
+  } else speed = Math.max(0, speed - dt*(4+brake*45));
+  const freeRpm = running ? 800 + throttle*6200 : 0;
+  const wheelRpm = ratio ? Math.max(800, speed*ratio*40) : 800;
+  const target = running ? freeRpm*(1-coupled)+wheelRpm*coupled : 0;
+  rpm += (target-rpm) * Math.min(1, dt*(target > rpm ? 3 : coupled ? 5 : 1.6));
+  if (!running && rpm < 30) rpm = 0;
   drawGearbox(dt);
   // Speed on screen is capped so the piston never skips or looks like it runs backwards
   const revs = Math.min(1, rpm/800) * (1 + 3*Math.max(0, rpm-800)/6200); // 1 to 4
@@ -164,18 +172,29 @@ $("#theme").onclick = e => {
   e.target.textContent = light ? "Dark mode" : "Light mode";
 };
 
-// Gas pedal
+// Pedals
 const pedal = $("#pedal");
 function push(e){
   const r = pedal.getBoundingClientRect();
-  press = Math.max(.15, Math.min(1, (e.clientY-r.top)/r.height*.9 + .2));
+  pedalPress = Math.max(.15, Math.min(1, (e.clientY-r.top)/r.height*.9 + .2));
 }
 pedal.onpointerdown = e => { e.preventDefault(); pedal.setPointerCapture(e.pointerId); push(e); };
 pedal.onpointermove = e => { if (pedal.hasPointerCapture(e.pointerId)) push(e); };
-pedal.onlostpointercapture = () => press = 0;
-addEventListener("keydown", e => { if (e.code === "Space") { e.preventDefault(); press = 1; } });
-addEventListener("keyup", e => { if (e.code === "Space") { e.preventDefault(); press = 0; } });
-addEventListener("blur", () => press = 0);
+pedal.onlostpointercapture = () => pedalPress = 0;
+const clutchPedal = $("#clutch");
+clutchPedal.onpointerdown = e => { e.preventDefault(); clutchPedal.setPointerCapture(e.pointerId); clutchPointer = true; };
+clutchPedal.onlostpointercapture = () => clutchPointer = false;
+const keys = new Set();
+addEventListener("keydown", e => {
+  if (["KeyW","KeyS","KeyC","Space"].includes(e.code)) {
+    e.preventDefault();
+    keys.add(e.code);
+  }
+});
+addEventListener("keyup", e => {
+  keys.delete(e.code);
+});
+addEventListener("blur", () => { keys.clear(); pedalPress = 0; clutchPointer = false; clutchPress = 0; });
 
 // Random breakdowns and repairs
 function wait(){ return 15 + Math.random()*25; } // seconds of running
@@ -245,7 +264,8 @@ function drawGearbox(dt){
   const b = document.createElement("button");
   b.textContent = n; b.setAttribute("aria-pressed", n === gear);
   b.onclick = () => {
-    if (n === "R" && speed > 3) return; // no reverse while rolling
+    if (clutchPress < .8) return say("Hold the clutch pedal to shift.");
+    if (n === "R" && speed > 3) return;
     gear = n; shifting = .35; b.blur();
     [...$("#shifter").children].forEach(x => x.setAttribute("aria-pressed", x === b));
   };
