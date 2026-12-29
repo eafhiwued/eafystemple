@@ -1,6 +1,14 @@
 const $ = s => document.querySelector(s);
 const c = $("#engine"), g = c.getContext("2d");
-let angle = 0, rpm = 0, running = false, paused = false, slow = true, muted = false, last = performance.now();
+const parts = {
+  plug: {name:"Spark plug", area:[192,142,36,58]},
+  intake: {name:"Intake valve", area:[154,78,42,120]},
+  exhaust: {name:"Exhaust valve", area:[224,78,42,120]},
+  piston: {name:"Piston", area:[142,220,136,58]},
+  rod: {name:"Connecting rod", area:[190,282,40,130]}
+};
+let broken = new Set(), timer = 15 + Math.random()*25;
+let press = 0, throttle = 0, angle = 0, rpm = 0, running = false, paused = false, slow = true, muted = false, last = performance.now();
 let audio, source, filter, volume;
 
 const strokes = [
@@ -64,11 +72,12 @@ function draw(throttle){
   // Valves
   const lift = s => stroke === s ? Math.sin(t*Math.PI)*22 : 0;
   [[175,lift(0),"#5eead4"],[245,lift(3),"#ff9b6a"]].forEach(([x,l,color]) => {
+    if (broken.has(x < 210 ? "intake" : "exhaust")) return;
     line(x,80,x,188+l,7,color); line(x-19,190+l,x+19,190+l,9,color);
   });
 
   // Spark plug, spark and flame
-  box(202,150,16,36,"#eef2ff"); line(210,186,210,196,3,"#eef2ff");
+  if (!broken.has("plug")) { box(202,150,16,36,"#eef2ff"); line(210,186,210,196,3,"#eef2ff"); }
   if (running && stroke === 2 && t < .45) {
     g.globalAlpha = 1-t*2;
     circle(210,200,14+t*120*(.5+throttle),"#ffc857"); circle(210,200,8+t*50,"#fff6d5");
@@ -78,22 +87,37 @@ function draw(throttle){
 
   // Crank, rod and piston
   circle(210,470,78,"#2c376f");
-  line(210,470,cx,cy,26,"#8c9ad0"); line(cx,cy,210,pin,18,"#c3ccf0");
-  box(142,top,136,58,"#d7ddf5");
-  [10,19].forEach(y => box(142,top+y,136,4,"#4a558f"));
-  circle(210,pin,10,"#4a558f"); circle(cx,cy,12,"#ffc857"); circle(210,470,14,"#ffc857");
+  g.fillStyle = "#5b6ab0"; g.beginPath(); g.moveTo(210,470);
+  g.arc(210,470,70,a+Math.PI/2-1,a+Math.PI/2+1); g.fill(); // counterweight
+  line(210,470,cx,cy,26,"#8c9ad0"); if (!broken.has("rod")) line(cx,cy,210,pin,18,"#c3ccf0");
+  if (!broken.has("piston")) {
+    box(142,top,136,58,"#d7ddf5");
+    [10,19].forEach(y => box(142,top+y,136,4,"#4a558f"));
+  }
+  if (!broken.has("piston")) circle(210,pin,10,"#4a558f"); circle(cx,cy,12,"#ffc857"); circle(210,470,14,"#ffc857");
 
   $("#stroke").textContent = strokes[stroke][0];
   $("#info").textContent = strokes[stroke][1];
+  if (broken.size) {
+    $("#stroke").textContent = "Broken down";
+    $("#info").textContent = "Drag each part onto its dashed outline to rebuild the engine.";
+    g.setLineDash([7,5]); g.lineWidth = 3; g.strokeStyle = "#ffc857";
+    broken.forEach(id => g.strokeRect(...parts[id].area));
+    g.setLineDash([]);
+  }
 }
 
 function frame(now){
   const dt = Math.min(.05, (now-last)/1000); last = now;
-  const throttle = $("#throttle").value/100;
+  throttle += (press-throttle) * Math.min(1, dt*9);
+  $("#pedal span").style.transform = `rotateX(${-throttle*35}deg)`;
   const target = running ? 800 + throttle*6200 : 0;
   rpm += (target-rpm) * Math.min(1, dt*(target > rpm ? 3 : 1.6));
   if (!running && rpm < 30) rpm = 0;
-  if (!paused) angle = (angle + rpm*6*dt*(slow ? .03 : .15)) % 720;
+  // Speed on screen is capped so the piston never skips or looks like it runs backwards
+  const revs = Math.min(1, rpm/800) * (1 + 3*Math.max(0, rpm-800)/6200); // 1 to 4
+  if (running && !paused && (timer -= dt) <= 0) breakDown();
+  if (!paused) angle = (angle + revs*dt*(slow ? 120 : 360)) % 720;
   if (audio) {
     source.playbackRate.value = Math.max(.1, rpm/120/12);
     filter.frequency.value = 350 + throttle*2200;
@@ -107,10 +131,12 @@ function frame(now){
 requestAnimationFrame(frame);
 
 $("#start").onclick = e => {
+  if (broken.size) return;
   if (!audio) makeSound();
   audio.resume();
   running = !running;
   e.target.textContent = running ? "Stop engine" : "Start engine";
+  e.target.classList.toggle("on", running);
 };
 function toggle(id, set){
   $(id).onclick = e => {
@@ -126,3 +152,58 @@ $("#theme").onclick = e => {
   document.documentElement.dataset.theme = light ? "light" : "dark";
   e.target.textContent = light ? "Dark mode" : "Light mode";
 };
+
+// Gas pedal
+const pedal = $("#pedal");
+function push(e){
+  const r = pedal.getBoundingClientRect();
+  press = Math.max(.15, Math.min(1, (e.clientY-r.top)/r.height*.9 + .2));
+}
+pedal.onpointerdown = e => { e.preventDefault(); pedal.setPointerCapture(e.pointerId); push(e); };
+pedal.onpointermove = e => { if (pedal.hasPointerCapture(e.pointerId)) push(e); };
+pedal.onlostpointercapture = () => press = 0;
+addEventListener("keydown", e => { if (e.code === "Space") { e.preventDefault(); press = 1; } });
+addEventListener("keyup", e => { if (e.code === "Space") { e.preventDefault(); press = 0; } });
+addEventListener("blur", () => press = 0);
+
+// Random breakdowns and repairs
+function wait(){ return 15 + Math.random()*25; } // seconds of running
+function breakDown(ids){
+  const failures = [["plug"], ["intake"], ["exhaust"], ["piston"], ["rod","piston"], ["plug","exhaust"]];
+  ids = ids || failures[Math.floor(Math.random()*failures.length)];
+  broken = new Set(ids);
+  running = false; rpm = 0; angle = 0; press = 0;
+  $("#start").textContent = "Repair first"; $("#start").classList.remove("on");
+  if (audio && !muted) { // clunk
+    const s = audio.createBufferSource();
+    s.buffer = source.buffer; s.playbackRate.value = .5; s.connect(audio.destination); s.start();
+  }
+  [...ids].sort(() => Math.random()-.5).forEach(addPart);
+  $("#bench").hidden = false;
+  $("#bench").scrollIntoView({block:"center", behavior:"smooth"});
+  say("Something broke!");
+}
+function say(text){ $("#note").textContent = text; }
+function addPart(id){
+  const el = document.createElement("button");
+  el.textContent = parts[id].name; el.className = "part"; el.dataset.id = id;
+  let from;
+  el.onpointerdown = e => { from = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); };
+  el.onpointermove = e => { if (from) el.style.transform = `translate(${e.clientX-from[0]}px,${e.clientY-from[1]}px)`; };
+  el.onpointercancel = () => { from = null; el.style.transform = ""; };
+  el.onpointerup = e => {
+    if (!from) return;
+    from = null; el.style.transform = "";
+    const r = c.getBoundingClientRect();
+    const x = (e.clientX-r.left)*420/r.width, y = (e.clientY-r.top)*560/r.height;
+    const [ax,ay,w,h] = parts[id].area;
+    if (x < ax-20 || x > ax+w+20 || y < ay-20 || y > ay+h+20) return say("Drop it on its dashed outline.");
+    if (id === "piston" && broken.has("rod")) return say("Fit the connecting rod first.");
+    broken.delete(id); el.remove(); say(parts[id].name + " fitted.");
+    if (!broken.size) {
+      timer = wait(); $("#bench").hidden = true;
+      $("#start").textContent = "Start engine";
+    }
+  };
+  $("#bench div").append(el);
+}
