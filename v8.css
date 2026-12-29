@@ -1,0 +1,18 @@
+.shop{width:min(1320px,100% - 2rem);margin:auto}
+header strong{font-size:1.4rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:1rem;align-items:start;padding-bottom:1rem}
+#v8{position:static;z-index:auto;display:block;width:100%;height:auto;max-height:calc(100vh - 90px);object-fit:contain;background:#1b2350;border-radius:20px;cursor:pointer}
+aside{background:var(--card);border-radius:20px;padding:1rem;font-size:1rem}
+#gauges{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;text-align:center}
+#gauges div{border:1px solid var(--two);border-radius:12px;padding:.25rem;font-size:.8rem}
+#gauges b{display:block;font-size:1.4rem;color:var(--two)}
+#gauges .bad b{color:#ff6b6b}
+.drive{display:flex;gap:1rem;align-items:center;margin:.75rem 0}
+.drive label{flex:1}
+#start{width:96px;height:96px;flex:none;border-radius:50%;border:4px solid var(--one);font-weight:800;line-height:1.2}
+input[type=range]{width:100%;accent-color:var(--one)}
+.bay{display:flex;flex-wrap:wrap;gap:.5rem}
+select{width:100%;font:inherit;padding:.4rem;border-radius:10px;background:var(--bg);color:var(--ink)}
+#symptom{font-weight:800;margin:.5rem 0}
+#log{margin-top:.75rem;min-height:5rem}
+@media(max-width:850px){main{grid-template-columns:1fr}}
